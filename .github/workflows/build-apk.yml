@@ -1,0 +1,50 @@
+# 云端自动打包：把代码推到 GitHub 后，云端自动编译出安卓 APK
+# 使用方法见项目根目录的《云端打包说明.md》
+name: 构建安卓 APK
+
+# 什么时候触发打包
+on:
+  push:
+    branches: [main, master]   # 推送到 main 或 master 分支时自动打包
+  workflow_dispatch:           # 也允许在 GitHub 网页上手动点按钮触发
+
+jobs:
+  build:
+    runs-on: ubuntu-latest     # 用 GitHub 提供的免费 Linux 云主机
+
+    steps:
+      # 1. 拉取你的代码到云主机
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      # 2. 安装 Flutter SDK（版本和本地保持一致，避免"我这能编译云端不行"）
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true          # 缓存依赖，下次打包更快
+
+      # 3. 接受 Android SDK 许可（云端必备，否则编译会卡在 license）
+      - name: 接受 Android 许可
+        run: yes | flutter doctor --android-licenses
+
+      # 4. 拉依赖
+      - name: 安装依赖
+        run: flutter pub get
+
+      # 5. 代码检查（有编译错误会在这里直接失败）
+      - name: 代码检查
+        run: flutter analyze
+
+      # 6. 编译 Release 版 APK
+      - name: 编译 APK
+        run: flutter build apk --release
+
+      # 7. 把 APK 上传到云端，供下载（免费保留 90 天）
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: 情侣账本-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 90

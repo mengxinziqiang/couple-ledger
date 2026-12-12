@@ -1,0 +1,41 @@
+name: couple_ledger
+description: 情侣局域网账本 —— 各记各的，同一个 WiFi 就能合账
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # 跟随系统语言 + 本地化日期/日期选择器按钮文字
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.3
+
+  # 本地数据库：账单存在各自手机里
+  sqflite: ^2.3.0
+  path: ^1.8.3
+  path_provider: ^2.1.1
+
+  # 记住本机身份标识，用来区分「我」和「TA」
+  shared_preferences: ^2.2.2
+
+  # 局域网同步：shelf 起服务，http 请求对方
+  shelf: ^1.4.1
+  http: ^1.1.0
+
+  # 生成账单唯一编号
+  uuid: ^4.3.3
+
+  # 状态管理
+  provider: ^6.0.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+
+flutter:
+  uses-material-design: true
