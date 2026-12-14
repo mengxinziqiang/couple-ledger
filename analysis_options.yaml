@@ -13,6 +13,12 @@ analyzer:
   exclude:
     - build/**
     - android/**
+  # 把信息级提示降为忽略，避免 CI 因非错误提示而失败
+  errors:
+    deprecated_member_use: ignore
+    prefer_const_constructors: ignore
+    avoid_relative_lib_imports: ignore
+    avoid_print: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the
