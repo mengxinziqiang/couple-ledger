@@ -23,6 +23,8 @@ class S {
 
   // ---- 通用 ----
   String get appName => zh ? '情侣账本' : 'Couple Ledger';
+  /// 版本行前缀，后接 AppVersion.display（如：版本 v1.1.0 (2)）。
+  String get versionLabel => zh ? '版本' : 'Version';
   String get addBill => zh ? '记一笔' : 'Add';
   String get cancel => zh ? '取消' : 'Cancel';
   String get save => zh ? '保存' : 'Save';

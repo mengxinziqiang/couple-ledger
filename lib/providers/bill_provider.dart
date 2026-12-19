@@ -130,11 +130,10 @@ class BillProvider with ChangeNotifier {
         // 配对码已完成使命：停止广播，避免其他人继续加入。
         syncService.clearPairing();
         _pairingCodeCache = null;
-        notifyListeners();
-        await _doSync(
-          showSpinner: false,
-          messageBuilder: (count) => S.current.partnerJoined(count),
-        );
+        // 首次同步统一由加入方发起（其 syncWith 是双向的：拉我方账单 + 推它方账单）。
+        // 创建方此刻不主动同步——加入方可能还没处理完握手、peerIp 尚未就绪，
+        // 若此时发起会被对方新增的配对校验误判为 403。创建方数据由加入方推过来，
+        // 收到后 onBillsMerged 会刷新界面并更新时间。
         _startPresenceCheck(); // 配对完成后开启心跳检测
       }
       notifyListeners();
@@ -331,6 +330,10 @@ class BillProvider with ChangeNotifier {
       await reload();
       _markSynced(); // 成功即更新「上次同步时间」并持久化
       _message = messageBuilder?.call(count) ?? S.current.syncedCount(count);
+    } on PeerNotPairedException {
+      // 对方明确表示未与我方配对 → 本机同步断开，两端状态严格对齐。
+      // 用 silent:true 避免弹出「403」这类技术错误，但仍给出人话提示。
+      _applyDisconnect(silent: false);
     } catch (e) {
       // 自动同步失败静默：不覆盖界面、不弹错误；手动同步照常提示。
       if (!silent) {

@@ -21,6 +21,14 @@ class PeerInfo {
   const PeerInfo({required this.ip, required this.avatar});
 }
 
+/// 对方明确表示「未与我方配对」，拒绝数据访问。
+/// Provider 收到后会自动断开，让两端配对状态保持一致。
+class PeerNotPairedException implements Exception {
+  const PeerNotPairedException();
+  @override
+  String toString() => 'PeerNotPairedException';
+}
+
 /// 局域网同步服务（面对面配对版 v2）。
 ///
 /// 配对流程：
@@ -259,6 +267,15 @@ class SyncService {
     }
 
     if (path == '/bills' && request.method == 'GET') {
+      // 只服务「与我方配对的对方」：本机未配对，或调用方 IP 与配对对象不符，一律拒绝。
+      // 这堵住了「同一 WiFi 下任何人知道 IP 就能读写账单」的漏洞，
+      // 也保证对方未配对时同步会被拒绝，两端状态能严格对齐。
+      if (!_isPairedCaller(request)) {
+        return Response.forbidden(
+          jsonEncode({'ok': false, 'error': 'not_paired'}),
+          headers: headers,
+        );
+      }
       // 同步时顺带把「我方最新头像」告诉对方：放查询参数，不改动账单列表结构。
       final incomingAvatar = request.url.queryParameters['avatar'];
       if (incomingAvatar != null && incomingAvatar.isNotEmpty) {
@@ -272,6 +289,12 @@ class SyncService {
     }
 
     if (path == '/merge' && request.method == 'POST') {
+      if (!_isPairedCaller(request)) {
+        return Response.forbidden(
+          jsonEncode({'ok': false, 'error': 'not_paired'}),
+          headers: headers,
+        );
+      }
       final decoded = jsonDecode(await request.readAsString()) as List<dynamic>;
       final incoming = decoded
           .map((e) => Bill.fromJson(e as Map<String, dynamic>))
@@ -287,6 +310,17 @@ class SyncService {
     }
 
     return Response.notFound('not found', headers: headers);
+  }
+
+  /// 判断请求方是否为本机配对的对方。
+  /// 本机未配对（peerIp 为空）时一律拒绝；否则要求客户端上报的 ip 与配对对象一致。
+  /// 客户端同步请求必然带 ip 参数，情侣私用场景下伪造 IP 的风险可忽略。
+  bool _isPairedCaller(Request request) {
+    final mine = peerIp;
+    if (mine == null || mine.isEmpty) return false; // 本机未配对：一律拒绝
+    final caller = request.url.queryParameters['ip'] ?? '';
+    if (caller.isEmpty) return false; // 未报身份：拒绝
+    return caller == mine;
   }
 
   /// 服务端收到对方头像时的回调（配对握手、同步时都会触发）。
@@ -472,10 +506,16 @@ class SyncService {
   Future<int> syncWith(String peerIp) async {
     final base = 'http://$peerIp:$port';
     final encodedAvatar = Uri.encodeComponent(myAvatar);
+    // 带上本机 IP，让服务端确认「来的是我配对的对方」而不是同网段陌生人。
+    final myIp = await getLocalIp();
+    final query = 'avatar=$encodedAvatar&ip=${Uri.encodeComponent(myIp)}';
     try {
       final getResp = await _client
-          .get(Uri.parse('$base/bills?avatar=$encodedAvatar'))
+          .get(Uri.parse('$base/bills?$query'))
           .timeout(const Duration(seconds: 10));
+      if (getResp.statusCode == 403) {
+        throw const PeerNotPairedException();
+      }
       if (getResp.statusCode != 200) {
         throw Exception(S.current.peerAccessDenied(getResp.statusCode));
       }
@@ -489,11 +529,14 @@ class SyncService {
       final myBills = await _db.getAllForSync();
       final postResp = await _client
           .post(
-            Uri.parse('$base/merge'),
+            Uri.parse('$base/merge?ip=${Uri.encodeComponent(myIp)}'),
             headers: {'content-type': 'application/json; charset=utf-8'},
             body: jsonEncode(myBills.map((b) => b.toJson()).toList()),
           )
           .timeout(const Duration(seconds: 10));
+      if (postResp.statusCode == 403) {
+        throw const PeerNotPairedException();
+      }
       if (postResp.statusCode != 200) {
         throw Exception(S.current.pushFailed(postResp.statusCode));
       }

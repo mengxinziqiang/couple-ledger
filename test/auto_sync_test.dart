@@ -22,10 +22,18 @@ void main() {
       {'id': 'remote-1', 'amount': 12.0, 'updatedAt': 100},
     ];
 
+    const pairedIp = '10.0.0.7'; // 服务端记住的配对对象 IP
     final handler = Pipeline().addHandler((Request request) async {
       var path = request.url.path;
       if (!path.startsWith('/')) path = '/$path';
       final headers = {'content-type': 'application/json; charset=utf-8'};
+
+      // 复刻 sync_service 的配对校验：上报 ip 必须等于配对对象。
+      final callerIp = request.url.queryParameters['ip'] ?? '';
+      if (callerIp != pairedIp) {
+        return Response.forbidden(jsonEncode({'ok': false, 'error': 'not_paired'}),
+            headers: headers);
+      }
 
       if (path == '/bills' && request.method == 'GET') {
         // 复刻 sync_service：GET 带我方头像，服务端回调记录对方头像。
@@ -58,8 +66,8 @@ void main() {
     try {
       // ---- 客户端复刻 syncWith 的两步 ----
       final encodedAvatar = Uri.encodeComponent(clientAvatar);
-      final getResp =
-          await client.get(Uri.parse('$base/bills?avatar=$encodedAvatar'));
+      final getResp = await client
+          .get(Uri.parse('$base/bills?avatar=$encodedAvatar&ip=$pairedIp'));
       expect(getResp.statusCode, 200);
       final remoteBills = jsonDecode(getResp.body) as List<dynamic>;
       expect(remoteBills.first['id'], 'remote-1');
@@ -68,7 +76,7 @@ void main() {
         {'id': 'local-1', 'amount': 8.0, 'updatedAt': 100},
       ];
       final postResp = await client.post(
-        Uri.parse('$base/merge'),
+        Uri.parse('$base/merge?ip=$pairedIp'),
         headers: {'content-type': 'application/json; charset=utf-8'},
         body: jsonEncode(localBills),
       );

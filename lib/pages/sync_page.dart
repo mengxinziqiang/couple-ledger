@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../constants/app_version.dart';
 import '../l10n/app_strings.dart';
 import '../providers/bill_provider.dart';
 import 'avatar_picker_sheet.dart';
@@ -280,6 +281,20 @@ class _SyncPageState extends State<SyncPage> {
               ),
             ),
           ),
+
+          const SizedBox(height: 24),
+
+          // 版本号：两台手机核对是否同一版本，避免协议不一致导致同步失败。
+          Center(
+            child: Text(
+              '${s.versionLabel} ${AppVersion.display}',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
         ],
       ),
     );
